@@ -69,6 +69,12 @@ const start = async () => {
   await page.waitForTimeout(8000);
   return started;
 };
+/** A query that is not saved: the app asks before it closes. */
+const quit = async () => {
+  const closed = app.close();
+  await page.getByRole('button', { name: 'Close Window', exact: true }).click({ timeout: 5000 }).catch(() => {});
+  await closed;
+};
 const plug = () => page.frameLocator('iframe >> visible=true');
 const until = async (test, what) => {
   for (let i = 0; i < 60; i += 1) {
@@ -143,7 +149,7 @@ try {
   await plug().getByRole('button', { name: 'Ask', exact: true }).click();
   await until(() => sent.some((r) => r.body?.goal === 'A question alone'), 'the second job');
   await page.waitForTimeout(2000);
-  await app.close();
+  await quit();
   app = await start();
   await picture('restart');
   const tab = page.getByText('A question alone').first();
@@ -168,6 +174,6 @@ try {
   console.error(e);
   process.exitCode = 1;
 } finally {
-  await app.close().catch(() => {});
+  await quit().catch(() => {});
 }
 process.exit();
