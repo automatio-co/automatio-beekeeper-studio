@@ -101,7 +101,8 @@ try {
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForTimeout(1000);
   await page.getByRole('button', { name: 'Connect', exact: false }).first().click();
-  const box = page.locator('.cm-content >> visible=true').first();
+  await page.waitForTimeout(5000);
+  const box = page.locator('#tab-0 .cm-content');
   await box.click();
   await page.keyboard.type('select id, name, city from companies order by id');
   await page.keyboard.press('Control+Enter');
@@ -172,7 +173,7 @@ try {
 
   // The menu of the query editor
   await page.locator('.nav-item, .tab, [class*=tab]').filter({ hasText: /Query/ }).first().click();
-  await page.locator('.cm-content >> visible=true').first().click({ button: 'right' });
+  await page.locator('#tab-0 .cm-content').click({ button: 'right' });
   await page.getByText('Ask Automatio about this query', { exact: true }).last().click();
   await plug().getByText('The query is sent with your question.').waitFor();
   assert.equal(await plug().locator('#data').textContent(), 'select id, name, city from companies order by id');
