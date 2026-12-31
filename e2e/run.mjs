@@ -56,7 +56,7 @@ let page;
 const picture = (name) => page.screenshot({ path: join(shots, `${String(++shot).padStart(2, '0')}-${name}.png`) });
 const start = async () => {
   console.log('starting the app');
-  const started = await _electron.launch({ executablePath, args: ['--no-sandbox', database] });
+  const started = await _electron.launch({ executablePath, args: ['--no-sandbox'] });
   await started.context().route('https://automatio.ai/**', standIn);
   await started.context().route('https://pictures.example/**', (route) => {
     pictures.push(route.request().url());
@@ -92,6 +92,15 @@ setTimeout(async () => {
 let app = await start();
 try {
   await picture('start');
+  // Beekeeper Studio brings tabs back only for a saved connection
+  await page.getByTestId('new-connection').click();
+  await page.getByTestId('connection-type-sqlite').click();
+  await page.getByTestId('connection-type-picker-next').click();
+  await page.locator('#Database').fill(database);
+  await page.getByPlaceholder('Connection Name').fill('Companies');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForTimeout(1000);
+  await page.getByRole('button', { name: 'Connect', exact: false }).first().click();
   const box = page.locator('.cm-content >> visible=true').first();
   await box.click();
   await page.keyboard.type('select id, name, city from companies order by id');
@@ -151,6 +160,8 @@ try {
   await page.waitForTimeout(2000);
   await quit();
   app = await start();
+  await page.getByText('Companies').first().dblclick();
+  await page.waitForTimeout(5000);
   await picture('restart');
   const tab = page.getByText('A question alone').first();
   await tab.click();
