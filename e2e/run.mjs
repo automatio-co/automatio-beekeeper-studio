@@ -1,17 +1,15 @@
 // Puts the packed plugin into the real desktop app and uses it with mouse and keyboard on a small SQLite database.
-// The packed plugin is tested as it is, except that automatio.ai is replaced by a stand-in on this computer.
+// The packed plugin is tested as it is. Its calls to automatio.ai are answered here, so nothing leaves this computer.
 // usage: node e2e/run.mjs <path of the app> <plugin.zip> <folder for pictures>
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { _electron } from 'playwright';
 
 const [executablePath, zip, shots] = process.argv.slice(2);
-const PORT = 8099;
 const HOME = join(homedir(), '.config', 'beekeeper-studio');
 const plugin = join(HOME, 'plugins', 'automatio');
 
@@ -19,44 +17,32 @@ const plugin = join(HOME, 'plugins', 'automatio');
 const sent = [];
 let looksNeeded = 2;
 let looks = 0;
-createServer((req, res) => {
-  const cors = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, Accept',
-    'Content-Type': 'application/json',
-  };
-  if (req.method === 'OPTIONS') return res.writeHead(204, cors).end();
-  let body = '';
-  req.on('data', (part) => (body += part));
-  req.on('end', () => {
-    sent.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : null });
-    const answer = (status, value) => res.writeHead(status, cors).end(JSON.stringify(value));
-    if (req.headers.authorization !== 'Bearer key-for-tests') {
-      return answer(401, { error: 'This API key is not valid.', remedy: { action: 'Make a new key.' } });
-    }
-    if (req.url === '/api/v1/agent') {
-      looks = 0;
-      return answer(202, { jobId: 'job-1', status: 'running' });
-    }
-    looks += 1;
-    if (looks < looksNeeded) return answer(200, { jobId: 'job-1', status: 'running' });
-    return answer(200, {
-      jobId: 'job-1',
-      status: 'completed',
-      creditsSpent: 41,
-      result: `| Company | Website |\n|---|---|\n| Bolt | [bolt.eu](https://bolt.eu) |\n| Wise | [wise.com](https://wise.com) |\n\n![x](http://127.0.0.1:${PORT}/picture.png)<img src="http://127.0.0.1:${PORT}/picture2.png" onerror="document.title='bad'">`,
-    });
+const standIn = async (route) => {
+  const request = route.request();
+  const url = new URL(request.url());
+  sent.push({ method: request.method(), url: url.pathname, body: request.postDataJSON() });
+  const answer = (status, value) => route.fulfill({ status, json: value, headers: { 'Access-Control-Allow-Origin': '*' } });
+  if (request.headers().authorization !== 'Bearer key-for-tests') {
+    return answer(401, { error: 'This API key is not valid.', remedy: { action: 'Make a new key.' } });
+  }
+  if (url.pathname === '/api/v1/agent') {
+    looks = 0;
+    return answer(202, { jobId: 'job-1', status: 'running' });
+  }
+  looks += 1;
+  if (looks < looksNeeded) return answer(200, { jobId: 'job-1', status: 'running' });
+  return answer(200, {
+    jobId: 'job-1',
+    status: 'completed',
+    creditsSpent: 41,
+    result: `| Company | Website |\n|---|---|\n| Bolt | [bolt.eu](https://bolt.eu) |\n| Wise | [wise.com](https://wise.com) |\n\n![x](https://pictures.example/picture.png)<img src="https://pictures.example/picture2.png" onerror="document.title='bad'">`,
   });
-}).listen(PORT, '127.0.0.1');
+};
+const pictures = [];
 
 // ---- The plugin, the settings of the app, a database
 mkdirSync(plugin, { recursive: true });
 execFileSync('unzip', ['-qo', resolve(zip), '-d', plugin]);
-const file = join(plugin, 'dist', 'view.js');
-const code = readFileSync(file, 'utf8');
-const changed = code.replace('"https://automatio.ai"', `"http://127.0.0.1:${PORT}"`);
-assert.notEqual(changed, code, 'the address was not found in dist/view.js');
-writeFileSync(file, changed);
 writeFileSync(join(HOME, 'user.config.ini'), '[pluginSystem]\ndisabled = false\nunlistedDisabled = false\n');
 const database = resolve(shots, '..', 'companies.db');
 const db = new DatabaseSync(database);
@@ -69,8 +55,15 @@ let shot = 0;
 let page;
 const picture = (name) => page.screenshot({ path: join(shots, `${String(++shot).padStart(2, '0')}-${name}.png`) });
 const start = async () => {
+  console.log('starting the app');
   const started = await _electron.launch({ executablePath, args: ['--no-sandbox', database] });
+  await started.context().route('https://automatio.ai/**', standIn);
+  await started.context().route('https://pictures.example/**', (route) => {
+    pictures.push(route.request().url());
+    return route.abort();
+  });
   page = await started.firstWindow();
+  console.log('its window is open');
   page.setDefaultTimeout(20000);
   page.on('console', (m) => m.type() === 'error' && console.log('app:', m.text().slice(0, 300)));
   await page.waitForTimeout(8000);
@@ -85,6 +78,11 @@ const until = async (test, what) => {
   throw new Error(`waited in vain: ${what}`);
 };
 
+setTimeout(async () => {
+  console.error('This takes too long.');
+  await Promise.race([picture('late').catch(() => {}), new Promise((done) => setTimeout(done, 5000))]);
+  process.exit(1);
+}, 300000).unref();
 let app = await start();
 try {
   await picture('start');
@@ -130,7 +128,7 @@ try {
   );
   assert.match(sent[1].body.idempotencyKey, /^beekeeper-/);
   assert.equal(await plug().locator('#result img').count(), 0);
-  assert.ok(!sent.some((r) => r.url.includes('picture')), 'a picture of a result was loaded');
+  assert.deepEqual(pictures, [], 'a picture of a result was loaded');
   console.log('ok: the question and the rows are sent, the answer is shown, no picture is loaded');
 
   await plug().getByRole('button', { name: 'Copy' }).click();
