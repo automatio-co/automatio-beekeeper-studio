@@ -1,0 +1,50 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: The packed plugin in the real desktop app
+        run: |
+          mkdir -p out/shots
+          gh release download v6.3.7 -R beekeeper-studio/beekeeper-studio -p beekeeper-studio_6.3.7_amd64.deb -D /tmp
+          sudo apt-get install -y -qq /tmp/beekeeper-studio_6.3.7_amd64.deb xvfb >/dev/null
+          npm install --no-save --no-package-lock playwright@1 >/dev/null
+          app=$(readlink -f "$(command -v beekeeper-studio)")
+          ls -la "$app"; ls "$(dirname "$app")"
+          xvfb-run -a -s "-screen 0 1400x900x24" node e2e/run.mjs "$app" automatio-*.zip out/shots
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: cp manifest.json automatio-*.zip out/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out
+          path: out
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: out
+          path: dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/manifest.json dist/automatio-*.zip --title "$GITHUB_REF_NAME" --notes "Tested in Beekeeper Studio 6.3.7 on Linux."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

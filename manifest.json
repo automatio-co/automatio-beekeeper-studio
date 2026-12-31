@@ -1,0 +1,52 @@
+{
+  "id": "automatio",
+  "name": "Automatio",
+  "author": {
+    "name": "Automatio",
+    "url": "https://automatio.ai"
+  },
+  "description": "Ask an AI agent about the rows you selected. It can read the web, and its answer opens in a tab.",
+  "version": "1.0.0",
+  "icon": "travel_explore",
+  "manifestVersion": 1,
+  "minAppVersion": "6.2.0",
+  "capabilities": {
+    "views": [
+      {
+        "id": "ask",
+        "name": "Automatio",
+        "type": "base-tab",
+        "entry": "index.html"
+      }
+    ],
+    "menu": [
+      {
+        "command": "ask",
+        "name": "Ask Automatio",
+        "view": "ask",
+        "placement": ["newTabDropdown", "menubar.tools"]
+      },
+      {
+        "command": "ask-rows",
+        "name": "Ask Automatio about this",
+        "view": "ask",
+        "placement": [
+          "results.cell.context",
+          "results.columnHeader.context",
+          "results.rowHeader.context",
+          "results.corner.context",
+          "tableTable.cell.context",
+          "tableTable.columnHeader.context",
+          "tableTable.rowHeader.context",
+          "tableTable.corner.context"
+        ]
+      },
+      {
+        "command": "ask-query",
+        "name": "Ask Automatio about this query",
+        "view": "ask",
+        "placement": "editor.query.context"
+      }
+    ]
+  }
+}

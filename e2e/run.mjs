@@ -1,0 +1,175 @@
+// Puts the packed plugin into the real desktop app and uses it with mouse and keyboard on a small SQLite database.
+// The packed plugin is tested as it is, except that automatio.ai is replaced by a stand-in on this computer.
+// usage: node e2e/run.mjs <path of the app> <plugin.zip> <folder for pictures>
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { _electron } from 'playwright';
+
+const [executablePath, zip, shots] = process.argv.slice(2);
+const PORT = 8099;
+const HOME = join(homedir(), '.config', 'beekeeper-studio');
+const plugin = join(HOME, 'plugins', 'automatio');
+
+// ---- The stand-in
+const sent = [];
+let looksNeeded = 2;
+let looks = 0;
+createServer((req, res) => {
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, Accept',
+    'Content-Type': 'application/json',
+  };
+  if (req.method === 'OPTIONS') return res.writeHead(204, cors).end();
+  let body = '';
+  req.on('data', (part) => (body += part));
+  req.on('end', () => {
+    sent.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : null });
+    const answer = (status, value) => res.writeHead(status, cors).end(JSON.stringify(value));
+    if (req.headers.authorization !== 'Bearer key-for-tests') {
+      return answer(401, { error: 'This API key is not valid.', remedy: { action: 'Make a new key.' } });
+    }
+    if (req.url === '/api/v1/agent') {
+      looks = 0;
+      return answer(202, { jobId: 'job-1', status: 'running' });
+    }
+    looks += 1;
+    if (looks < looksNeeded) return answer(200, { jobId: 'job-1', status: 'running' });
+    return answer(200, {
+      jobId: 'job-1',
+      status: 'completed',
+      creditsSpent: 41,
+      result: `| Company | Website |\n|---|---|\n| Bolt | [bolt.eu](https://bolt.eu) |\n| Wise | [wise.com](https://wise.com) |\n\n![x](http://127.0.0.1:${PORT}/picture.png)<img src="http://127.0.0.1:${PORT}/picture2.png" onerror="document.title='bad'">`,
+    });
+  });
+}).listen(PORT, '127.0.0.1');
+
+// ---- The plugin, the settings of the app, a database
+mkdirSync(plugin, { recursive: true });
+execFileSync('unzip', ['-qo', resolve(zip), '-d', plugin]);
+const file = join(plugin, 'dist', 'view.js');
+const code = readFileSync(file, 'utf8');
+const changed = code.replace('"https://automatio.ai"', `"http://127.0.0.1:${PORT}"`);
+assert.notEqual(changed, code, 'the address was not found in dist/view.js');
+writeFileSync(file, changed);
+writeFileSync(join(HOME, 'user.config.ini'), '[pluginSystem]\ndisabled = false\nunlistedDisabled = false\n');
+const database = resolve(shots, '..', 'companies.db');
+const db = new DatabaseSync(database);
+db.exec(`drop table if exists companies; create table companies (id integer primary key, name text, city text);
+  insert into companies (name, city) values ('Bolt', 'Tallinn'), ('Wise', 'London'), ('Pipedrive', 'New York');`);
+db.close();
+
+// ---- The app
+let shot = 0;
+let page;
+const picture = (name) => page.screenshot({ path: join(shots, `${String(++shot).padStart(2, '0')}-${name}.png`) });
+const start = async () => {
+  const started = await _electron.launch({ executablePath, args: ['--no-sandbox', database] });
+  page = await started.firstWindow();
+  page.setDefaultTimeout(20000);
+  page.on('console', (m) => m.type() === 'error' && console.log('app:', m.text().slice(0, 300)));
+  await page.waitForTimeout(8000);
+  return started;
+};
+const plug = () => page.frameLocator('iframe >> visible=true');
+const until = async (test, what) => {
+  for (let i = 0; i < 60; i += 1) {
+    if (await test()) return;
+    await page.waitForTimeout(500);
+  }
+  throw new Error(`waited in vain: ${what}`);
+};
+
+let app = await start();
+try {
+  await picture('start');
+  const box = page.locator('.cm-content >> visible=true').first();
+  await box.click();
+  await page.keyboard.type('select id, name, city from companies order by id');
+  await page.keyboard.press('Control+Enter');
+  await page.getByRole('gridcell', { name: 'Pipedrive' }).waitFor();
+  await picture('query');
+
+  // Two rows, two columns
+  await page.getByRole('gridcell', { name: 'Bolt' }).click();
+  await page.getByRole('gridcell', { name: 'London' }).click({ modifiers: ['Shift'] });
+  await page.getByRole('gridcell', { name: 'London' }).click({ button: 'right' });
+  await page.waitForTimeout(500);
+  await picture('menu');
+  await page.getByText('Ask Automatio about this', { exact: true }).last().click();
+
+  await plug().locator('#key').fill('wrong');
+  await picture('key');
+  await plug().getByRole('button', { name: 'Save key' }).click();
+  await plug().locator('#question').fill('Find the website of each company.');
+  assert.equal(await plug().locator('#source').textContent(), '2 rows with 2 columns are sent with your question.');
+  await plug().locator('summary').click();
+  assert.equal(await plug().locator('#data').textContent(), 'name,city\nBolt,Tallinn\nWise,London');
+  await picture('question');
+  assert.equal(sent.length, 0, 'nothing is sent before Ask');
+  await plug().getByRole('button', { name: 'Ask', exact: true }).click();
+  await plug().getByText('This API key is not valid. Make a new key.').waitFor();
+  await picture('wrong-key');
+  console.log('ok: the selected rows are shown; a wrong key is refused with the reason');
+
+  await plug().getByRole('button', { name: 'Change key' }).click();
+  await plug().locator('#key').fill('key-for-tests');
+  await plug().getByRole('button', { name: 'Save key' }).click();
+  await plug().locator('#question').press('Control+Enter');
+  await plug().getByText('Automatio is working on it').waitFor();
+  await plug().getByRole('cell', { name: 'wise.com' }).waitFor();
+  await picture('answer');
+  assert.equal(
+    sent[1].body.goal,
+    'Find the website of each company.\n\nThe rows I mean, from my database, as CSV:\n\nname,city\nBolt,Tallinn\nWise,London',
+  );
+  assert.match(sent[1].body.idempotencyKey, /^beekeeper-/);
+  assert.equal(await plug().locator('#result img').count(), 0);
+  assert.ok(!sent.some((r) => r.url.includes('picture')), 'a picture of a result was loaded');
+  console.log('ok: the question and the rows are sent, the answer is shown, no picture is loaded');
+
+  await plug().getByRole('button', { name: 'Copy' }).click();
+  await plug().getByRole('button', { name: 'Copied' }).waitFor();
+  assert.match(await app.evaluate(({ clipboard }) => clipboard.readText()), /^\| Company \| Website \|/);
+  console.log('ok: the answer can be copied');
+
+  // The app is closed while the agent works
+  looksNeeded = 5;
+  await plug().getByRole('button', { name: 'Send without it' }).click();
+  await plug().locator('#question').fill('A question alone');
+  await plug().getByRole('button', { name: 'Ask', exact: true }).click();
+  await until(() => sent.some((r) => r.body?.goal === 'A question alone'), 'the second job');
+  await page.waitForTimeout(2000);
+  await app.close();
+  app = await start();
+  await picture('restart');
+  const tab = page.getByText('A question alone').first();
+  await tab.click();
+  await plug().getByRole('cell', { name: 'wise.com' }).waitFor({ timeout: 40000 });
+  await picture('after-restart');
+  assert.equal(sent.filter((r) => r.method === 'POST').length, 3, 'a restart must not start a second job');
+  console.log('ok: a job is followed after a restart of the app, and the key was kept');
+
+  // The menu of the query editor
+  await page.locator('.nav-item, .tab, [class*=tab]').filter({ hasText: /Query/ }).first().click();
+  await page.locator('.cm-content >> visible=true').first().click({ button: 'right' });
+  await page.getByText('Ask Automatio about this query', { exact: true }).last().click();
+  await plug().getByText('The query is sent with your question.').waitFor();
+  assert.equal(await plug().locator('#data').textContent(), 'select id, name, city from companies order by id');
+  await picture('query-question');
+  console.log('ok: the query of the editor is handed over');
+  console.log('All checks passed');
+} catch (e) {
+  await picture('failed').catch(() => {});
+  console.error('sent:', JSON.stringify(sent, null, 1));
+  console.error(e);
+  process.exitCode = 1;
+} finally {
+  await app.close().catch(() => {});
+}
+process.exit();

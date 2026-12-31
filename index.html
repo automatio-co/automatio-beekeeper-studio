@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Automatio</title>
+    <style id="app-theme"></style>
+    <link rel="stylesheet" href="dist/view.css" />
+  </head>
+  <body>
+    <main>
+      <form id="key-form" hidden>
+        <h1>Automatio</h1>
+        <p>
+          Your question and the rows you choose go to an AI agent at automatio.ai. It can read the web, and its answer
+          appears here. You need an API key: an account is free to start, with 1,000 credits and no card.
+        </p>
+        <label for="key">API key</label>
+        <input id="key" type="text" autocomplete="off" spellcheck="false" />
+        <div class="line">
+          <button class="main" type="submit">Save key</button>
+          <button id="get-key" type="button">Get a key at automatio.ai</button>
+        </div>
+        <p class="small">Beekeeper Studio keeps the key encrypted on this computer.</p>
+      </form>
+
+      <form id="ask-form" hidden>
+        <label for="question">What should the agent find out or do?</label>
+        <textarea
+          id="question"
+          rows="4"
+          placeholder="For example: find the website and the country of each of these companies. Answer with a table."
+        ></textarea>
+        <div id="source-box" hidden>
+          <details>
+            <summary><span id="source"></span></summary>
+            <pre id="data"></pre>
+          </details>
+          <button id="without" type="button">Send without it</button>
+        </div>
+        <div class="line">
+          <button id="ask" class="main" type="submit" disabled>Ask</button>
+          <button id="change-key" type="button">Change key</button>
+        </div>
+      </form>
+
+      <p id="status" role="status"></p>
+
+      <section id="result-box" hidden>
+        <div class="line">
+          <span class="small">Written by an AI, check it. <span id="credits"></span></span>
+          <button id="copy" type="button">Copy</button>
+        </div>
+        <article id="result"></article>
+      </section>
+    </main>
+    <script src="dist/view.js"></script>
+  </body>
+</html>

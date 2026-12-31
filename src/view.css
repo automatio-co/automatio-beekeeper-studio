@@ -1,0 +1,137 @@
+:root {
+  color-scheme: dark;
+  --text: var(--theme-base, #ddd);
+  --page: var(--query-editor-bg, var(--theme-bg, #1e1e1e));
+  --line: color-mix(in srgb, var(--text) 22%, transparent);
+  --soft: color-mix(in srgb, var(--text) 8%, transparent);
+  --accent: var(--theme-primary, #6d5ef0);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --text: var(--theme-base, #222);
+  --page: var(--query-editor-bg, var(--theme-bg, #fff));
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 14px/1.5 system-ui, sans-serif;
+}
+main {
+  max-width: 900px;
+  padding: 20px 24px 40px;
+}
+h1 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+input,
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--soft);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+#key {
+  -webkit-text-security: disc;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button.main {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--page);
+  font-weight: 600;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+#source-box {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+details {
+  min-width: 0;
+  flex: 1;
+}
+summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+pre {
+  max-height: 220px;
+  overflow: auto;
+  margin: 4px 0 0;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--soft);
+  font: 12px/1.5 ui-monospace, monospace;
+}
+.small {
+  font-size: 12px;
+  opacity: 0.75;
+}
+#status:empty {
+  display: none;
+}
+#status.error {
+  color: var(--theme-error, #e5484d);
+}
+#result-box {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+}
+#result-box .line {
+  justify-content: space-between;
+}
+#result {
+  overflow-x: auto;
+  user-select: text;
+}
+#result table {
+  border-collapse: collapse;
+}
+#result th,
+#result td {
+  border: 1px solid var(--line);
+  padding: 5px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+#result a {
+  color: inherit;
+}
