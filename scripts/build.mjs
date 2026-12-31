@@ -14,5 +14,5 @@ await build({
 });
 const zip = `${id}-${version}.zip`;
 rmSync(zip, { force: true });
-execFileSync('zip', ['-qr', zip, 'manifest.json', 'index.html', 'dist', 'LICENSE', 'README.md']);
+execFileSync('zip', ['-qr', zip, 'manifest.json', 'index.html', 'dist', 'LICENSE', 'THIRD-PARTY-LICENSES.txt', 'README.md']);
 console.log(zip);

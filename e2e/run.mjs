@@ -134,6 +134,7 @@ try {
   await plug().getByRole('button', { name: 'Change key' }).click();
   await plug().locator('#key').fill('key-for-tests');
   await plug().getByRole('button', { name: 'Save key' }).click();
+  await plug().locator('#question').waitFor();
   await plug().locator('#question').press('Control+Enter');
   await plug().getByText('Automatio is working on it').waitFor();
   await plug().getByRole('cell', { name: 'wise.com' }).waitFor();
