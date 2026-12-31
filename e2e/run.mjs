@@ -168,11 +168,13 @@ try {
   await tab.click();
   await plug().getByRole('cell', { name: 'wise.com' }).waitFor({ timeout: 40000 });
   await picture('after-restart');
+  assert.equal(await plug().locator('#source-box').isVisible(), false, 'rows that were taken out came back');
   assert.equal(sent.filter((r) => r.method === 'POST').length, 3, 'a restart must not start a second job');
   console.log('ok: a job is followed after a restart of the app, and the key was kept');
 
   // The menu of the query editor
-  await page.locator('.nav-item, .tab, [class*=tab]').filter({ hasText: /Query/ }).first().click();
+  await page.getByText('Query #1').click();
+  await page.waitForTimeout(1000);
   await page.locator('#tab-0 .cm-content').click({ button: 'right' });
   await page.getByText('Ask Automatio about this query', { exact: true }).last().click();
   await plug().getByText('The query is sent with your question.').waitFor();

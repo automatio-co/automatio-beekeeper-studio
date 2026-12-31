@@ -21,7 +21,7 @@ const show = (id, isShown) => ($(id).hidden = !isShown);
 
 let key = '';
 let source = null;
-let state = {}; // { question, job, result, credits }: kept by Beekeeper Studio with this tab
+let state = {}; // { question, isWithout, job, result, credits }: kept by Beekeeper Studio with this tab
 let isRunning = false;
 
 const keep = (change) => {
@@ -104,6 +104,7 @@ $('question').addEventListener('keydown', (e) => {
 });
 $('without').addEventListener('click', () => {
   source = null;
+  keep({ isWithout: true });
   preview();
 });
 $('key-form').addEventListener('submit', async (e) => {
@@ -137,7 +138,7 @@ const start = async () => {
   key = (await appStorage.getItem('apiKey', { encrypted: true })) || '';
   state = (await getViewState()) || {};
   $('question').value = state.question ?? '';
-  source = readContext(await getViewContext());
+  source = state.isWithout ? null : readContext(await getViewContext());
   showKeyForm(!key);
   preview();
   showResult();
